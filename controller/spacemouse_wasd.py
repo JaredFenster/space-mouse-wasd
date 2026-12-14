@@ -23,7 +23,8 @@ if sys.platform == 'darwin':
 else:
     import backend_win as backend
 
-from engine_base import SPEED_MIN, SPEED_MAX
+from engine_base import (SPEED_MIN, SPEED_MAX,
+                         MOUSE_SENS_MIN, MOUSE_SENS_MAX, mouse_sensitivity)
 
 APP_NAME = 'SpaceMouse WASD'
 VERSION = '1.5.4'
@@ -64,7 +65,7 @@ ACTIONS = [
 def load_config():
     cfg = {'binds': dict(backend.DEFAULT_BINDS), 'fly_button': 2,
            'trigger_type': 'button', 'combo': dict(backend.DEFAULT_COMBO),
-           'scroll_mode': 'speed', 'speed': 1.0}
+           'scroll_mode': 'speed', 'speed': 1.0, 'mouse_sensitivity': 1.0}
     try:
         with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
             saved = json.load(f)
@@ -90,6 +91,7 @@ def load_config():
         sp = saved.get('speed')
         if isinstance(sp, (int, float)):
             cfg['speed'] = min(max(float(sp), SPEED_MIN), SPEED_MAX)
+        cfg['mouse_sensitivity'] = mouse_sensitivity(saved.get('mouse_sensitivity'))
         cfg['_other_os'] = {k: v for k, v in saved.items()
                             if k.startswith(('binds_', 'combo_')) and
                             k not in (BINDS_KEY, COMBO_KEY)}
@@ -102,7 +104,8 @@ def save_config(cfg):
     out = {BINDS_KEY: cfg['binds'], COMBO_KEY: cfg['combo'],
            'trigger_type': cfg['trigger_type'],
            'fly_button': cfg['fly_button'],
-           'scroll_mode': cfg['scroll_mode'], 'speed': cfg['speed']}
+           'scroll_mode': cfg['scroll_mode'], 'speed': cfg['speed'],
+           'mouse_sensitivity': cfg['mouse_sensitivity']}
     out.update(cfg.get('_other_os', {}))    # keep the other OS's settings
     try:
         os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -384,7 +387,7 @@ class App:
         srow = tk.Frame(bcard, bg=CARD)
         srow.grid(row=r, column=0, columnspan=2, sticky='ew',
                   padx=14, pady=(6, 12))
-        tk.Label(srow, text='Speed', font=FONT, fg=TEXT,
+        tk.Label(srow, text='Pan / zoom speed', font=FONT, fg=TEXT,
                  bg=CARD).pack(side='left')
         self.speed_lbl = tk.Label(srow, text='x%.2f' % cfg['speed'],
                                   font=FONT_KEY, fg=ACCENT, bg=CARD, width=6)
@@ -393,11 +396,31 @@ class App:
                                    self.on_speed)
         self.speed_slider.pack(side='left', fill='x', expand=True, padx=12)
 
+        r += 1
+        mrow = tk.Frame(bcard, bg=CARD)
+        mrow.grid(row=r, column=0, columnspan=2, sticky='ew',
+                  padx=14, pady=(0, 6))
+        tk.Label(mrow, text='Mouse sensitivity', font=FONT, fg=TEXT,
+                 bg=CARD).pack(side='left')
+        self.mouse_sens_lbl = tk.Label(
+            mrow, text='x%.2f' % cfg['mouse_sensitivity'],
+            font=FONT_KEY, fg=ACCENT, bg=CARD, width=6)
+        self.mouse_sens_lbl.pack(side='right')
+        self.mouse_sens_slider = Slider(
+            mrow, MOUSE_SENS_MIN, MOUSE_SENS_MAX, cfg['mouse_sensitivity'],
+            self.on_mouse_sensitivity)
+        self.mouse_sens_slider.pack(side='left', fill='x', expand=True, padx=12)
+        r += 1
+        tk.Label(bcard, text='Mouse orbit only. Lower for high-DPI mice.',
+                 font=FONT_SM, fg=DIM, bg=CARD).grid(
+                     row=r, column=0, columnspan=2, sticky='w',
+                     padx=14, pady=(0, 12))
+
         # footer
         foot = tk.Frame(root, bg=BG)
         foot.pack(fill='x', padx=pad, pady=(4, pad - 4))
         self.hint = tk.Label(foot, font=FONT_SM, fg=DIM, bg=BG,
-                             justify='left')
+                             justify='left', wraplength=400)
         self.hint.pack(anchor='w')
         self._update_hint()
         brow = tk.Frame(foot, bg=BG)
@@ -452,8 +475,12 @@ class App:
             what = ('the %s mouse button' %
                     backend.FLY_BUTTON_LABELS[self.engine.fly_button].upper())
         scroll = ('zoom' if self.engine.scroll_mode == 'zoom' else 'speed')
-        self.hint.config(text='Hold %s in Fusion to fly.  '
-                              'Scroll = %s, Esc = bail out.' % (what, scroll))
+        hint = ('Hold %s in Fusion to fly.\n'
+                'Scroll = %s, Esc = bail out.' % (what, scroll))
+        if self.engine.trigger_type == 'combo' and sys.platform == 'win32':
+            hint += ('\nRecommended: Ctrl+Alt+F12 or F13-F24. '
+                     'Avoid letter keys such as L (Fusion shortcuts).')
+        self.hint.config(text=hint)
 
     # -- callbacks --
     def begin_capture(self, action):
@@ -543,6 +570,16 @@ class App:
         self._save_job = self.root.after(
             800, lambda: save_config(self.cfg))
 
+    def on_mouse_sensitivity(self, value):
+        v = mouse_sensitivity(float(value))
+        self.engine.mouse_sensitivity = v
+        self.cfg['mouse_sensitivity'] = v
+        self.mouse_sens_lbl.config(text='x%.2f' % v)
+        if self._save_job:
+            self.root.after_cancel(self._save_job)
+        self._save_job = self.root.after(
+            800, lambda: save_config(self.cfg))
+
     def on_reset(self, _event=None):
         self.cfg['binds'] = dict(backend.DEFAULT_BINDS)
         self.cfg['fly_button'] = 2
@@ -550,6 +587,7 @@ class App:
         self.cfg['combo'] = dict(backend.DEFAULT_COMBO)
         self.cfg['scroll_mode'] = 'speed'
         self.cfg['speed'] = 1.0
+        self.cfg['mouse_sensitivity'] = 1.0
         self.engine.set_binds(self.cfg['binds'])
         self.engine.fly_button = 2
         self.engine.trigger_type = 'button'
@@ -560,6 +598,9 @@ class App:
         self.engine.speed = 1.0
         self.speed_slider.set(1.0)
         self.speed_lbl.config(text='x%.2f' % 1.0)
+        self.engine.mouse_sensitivity = 1.0
+        self.mouse_sens_slider.set(1.0)
+        self.mouse_sens_lbl.config(text='x%.2f' % 1.0)
         self.fly_dd.set(backend.FLY_BUTTON_LABELS[2])
         self.combo_btn.config(text=combo_label(self.cfg['combo']), fg=TEXT)
         self.combo_row_lbl.grid_remove()

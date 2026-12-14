@@ -8,6 +8,7 @@ final class AppController: ObservableObject {
     @Published var flying = false
     @Published var connected = false
     @Published var speed: Double
+    @Published var mouseSensitivity: Double
     @Published var binds: [String: Int]
     @Published var flyButton: Int
     @Published var capturingAction: Action?
@@ -23,6 +24,7 @@ final class AppController: ObservableObject {
         self.engine = engine
         self.config = config
         self.speed = config.speed
+        self.mouseSensitivity = config.mouseSensitivity
         self.binds = config.binds
         self.flyButton = config.flyButton
         self.errorText = engine.error
@@ -120,16 +122,29 @@ final class AppController: ObservableObject {
         }
     }
 
+    func setMouseSensitivity(_ v: Double) {
+        mouseSensitivity = v
+        engine.setMouseSensitivity(v)
+        config.mouseSensitivity = v
+        saveTimer?.invalidate()
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) {
+            [weak self] _ in self?.config.save()
+        }
+    }
+
     func reset() {
         config.binds = Config.defaultBinds
         config.flyButton = 2
         config.speed = 1.0
+        config.mouseSensitivity = 1.0
         engine.setBinds(Config.defaultBinds)
         engine.flyButton = 2
         engine.setSpeed(1.0)
+        engine.setMouseSensitivity(1.0)
         binds = Config.defaultBinds
         flyButton = 2
         speed = 1.0
+        mouseSensitivity = 1.0
         config.save()
         endCapture()
     }

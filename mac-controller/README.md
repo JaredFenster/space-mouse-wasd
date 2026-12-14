@@ -12,8 +12,13 @@ macOS install headache the Python version had:
   prompts are clean and attributable.
 - Reads and writes the same
   `~/Library/Application Support/SpaceMouseWASD/config.json`
-  (`binds_mac`, `fly_button`, `speed`) — your Windows binds in the same file
+  (`binds_mac`, `fly_button`, `speed`, `mouse_sensitivity`) — your Windows binds in the same file
   are preserved untouched.
+
+**Mouse sensitivity** adjusts mouse orbit from 0.05× to 3× independently of
+**Pan / zoom speed** and the scroll wheel. Start at 0.25× or 0.50× for a
+high-DPI mouse; 1× preserves the original feel. Existing config files default
+to 1×, and **Reset defaults** resets both controls.
 
 ## Build
 

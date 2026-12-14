@@ -39,12 +39,15 @@ BLACK_BRUSH = 4
 ULONG_PTR = ctypes.c_size_t
 LRESULT = ctypes.c_ssize_t
 
-WINDOW_MATCH = ('Autodesk Fusion', 'Fusion 360')
+# Match the executable basename, never Fusion's changing webdeploy path or
+# a window title (which could also belong to a browser showing Fusion help).
+FUSION_EXES = ('fusion360.exe',)
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 DEFAULT_BINDS = {'pan_up': 0x57, 'pan_down': 0x53,        # W / S
                  'pan_left': 0x41, 'pan_right': 0x44,     # A / D
                  'zoom_in': 0x10, 'zoom_out': 0x11}       # Shift / Ctrl
-DEFAULT_COMBO = {'code': 0x4C, 'mods': ['ctrl', 'alt']}   # Ctrl+Alt+L
+DEFAULT_COMBO = {'code': 0x7B, 'mods': ['ctrl', 'alt']}   # Ctrl+Alt+F12
 FLY_BUTTON_LABELS = {2: 'Forward side', 1: 'Back side'}
 SUPPORTS_AUTOSTART = True
 
@@ -94,6 +97,36 @@ user32.ShowWindow.argtypes = (w.HWND, ctypes.c_int)
 user32.SetLayeredWindowAttributes.argtypes = (w.HWND, w.DWORD,
                                               ctypes.c_ubyte, w.DWORD)
 kernel32.GetModuleHandleW.restype = w.HMODULE
+user32.GetForegroundWindow.argtypes = ()
+user32.GetForegroundWindow.restype = w.HWND
+user32.GetWindowThreadProcessId.argtypes = (w.HWND, ctypes.POINTER(w.DWORD))
+user32.GetWindowThreadProcessId.restype = w.DWORD
+kernel32.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
+kernel32.OpenProcess.restype = w.HANDLE
+kernel32.QueryFullProcessImageNameW.argtypes = (w.HANDLE, w.DWORD, w.LPWSTR,
+                                                ctypes.POINTER(w.DWORD))
+kernel32.QueryFullProcessImageNameW.restype = w.BOOL
+kernel32.CloseHandle.argtypes = (w.HANDLE,)
+
+
+def window_exe(hwnd):
+    """Lower-case executable name owning hwnd, or '' if unavailable."""
+    pid = w.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return ''
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False,
+                             pid.value)
+    if not h:
+        return ''
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        size = w.DWORD(520)
+        if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return buf.value.rsplit('\\', 1)[-1].lower()
+        return ''
+    finally:
+        kernel32.CloseHandle(h)
 
 
 class WNDCLASSW(ctypes.Structure):
@@ -124,6 +157,8 @@ _VK_NAMES = {0x10: 'Shift', 0x11: 'Ctrl', 0x12: 'Alt', 0x14: 'CapsLock',
 def key_name(vk):
     if vk in _VK_NAMES:
         return _VK_NAMES[vk]
+    if 0x70 <= vk <= 0x87:
+        return 'F%d' % (vk - 0x70 + 1)
     sc = user32.MapVirtualKeyW(vk, 0)
     lp = sc << 16
     if vk in _EXTENDED_VKS:
@@ -148,6 +183,7 @@ class Engine(BaseEngine):
         self._hk = self._hm = None
         self._overlay = None
         self._refs = []               # keep ctypes callbacks alive
+        self._exe_cache = (None, '')
 
     # -- lifecycle --
     def _platform_start(self):
@@ -171,10 +207,11 @@ class Engine(BaseEngine):
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return False
-        buf = ctypes.create_unicode_buffer(256)
-        user32.GetWindowTextW(hwnd, buf, 256)
-        title = buf.value
-        return any(m in title for m in WINDOW_MATCH)
+        cached_hwnd, exe = self._exe_cache  # the sender polls this at 90 Hz
+        if hwnd != cached_hwnd or not exe:
+            exe = window_exe(hwnd)
+            self._exe_cache = (hwnd, exe)   # one tuple: hook + sender threads
+        return exe in FUSION_EXES
 
     # -- fly transitions --
     def _fly_began(self):

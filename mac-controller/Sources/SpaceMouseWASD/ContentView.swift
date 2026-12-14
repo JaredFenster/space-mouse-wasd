@@ -115,7 +115,7 @@ struct ContentView: View {
             .padding(.bottom, 3)
 
             HStack(spacing: 12) {
-                Text("Speed")
+                Text("Pan / zoom speed")
                     .font(.custom(Theme.ui, size: 12))
                     .foregroundColor(Theme.text)
                 Slider(value: Binding(
@@ -131,6 +131,29 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
             .padding(.bottom, 12)
+
+            HStack(spacing: 12) {
+                Text("Mouse sensitivity")
+                    .font(.custom(Theme.ui, size: 12))
+                    .foregroundColor(Theme.text)
+                Slider(value: Binding(
+                    get: { controller.mouseSensitivity },
+                    set: { controller.setMouseSensitivity($0) }),
+                       in: Const.mouseSensitivityMin...Const.mouseSensitivityMax)
+                    .tint(Theme.accent)
+                Text(String(format: "×%.2f", controller.mouseSensitivity))
+                    .font(.custom(Theme.mono, size: 12).bold())
+                    .foregroundColor(Theme.accent)
+                    .frame(width: 52, alignment: .trailing)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
+            Text("Mouse orbit only. Lower for high-DPI mice.")
+                .font(.custom(Theme.ui, size: 11))
+                .foregroundColor(Theme.dim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
         }
     }
 

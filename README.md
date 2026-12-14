@@ -78,6 +78,35 @@ Requirements: Windows 10/11, [Python 3.9+](https://python.org) (check
 Tick *Launch at Windows startup* in the app and you never have to think
 about it again.
 
+### Fusion updates and Logitech Options+ (Windows)
+
+Use the mouse's ordinary **Forward/Back** assignment in Options+ **All
+Applications**, then select that side button in SpaceMouse WASD. Remove any
+Fusion-specific assignment that overrides it. No Fusion executable profile is
+needed for this setup: the controller checks the focused process name
+(`Fusion360.exe`), regardless of the changing `webdeploy\production\<build>`
+path. Other apps keep their normal Forward/Back behavior.
+
+If you need a keyboard remap, use **Ctrl+Alt+F12** (the new default) or an
+unused **F13–F24** key and select the same trigger in the controller. Avoid
+letter shortcuts such as **Ctrl+Alt+L**, which can conflict with Fusion commands.
+Existing saved shortcuts are preserved; change an old L binding in both the
+controller and Options+. A global keyboard remap also reaches other apps, so
+prefer Forward/Back when possible. A shortcut tap does not preserve a hold.
+
+The installer uses a persistent user folder:
+`%APPDATA%\Autodesk\Autodesk Fusion\API\AddIns\SpaceMouseWASD`, or the older
+`Autodesk Fusion 360\API\AddIns` folder when that is the existing installation.
+It prints the chosen path. Fusion updates do **not** require reinstalling this
+add-in; rerun the installer when updating SpaceMouse WASD itself. If Fusion has
+a custom Add-Ins location, add the printed folder once through **Scripts and
+Add-Ins** and enable **Run on Startup**. See Autodesk's
+[add-in folder documentation](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/WritingDebugging_UM.htm).
+
+A directory junction alone does not make an Options+ profile update-proof:
+Fusion can still launch from its versioned executable path. The setup above
+avoids depending on that profile.
+
 ## Install — macOS
 
 Requirements: macOS 12+, Autodesk Fusion. No Python, Homebrew, or Xcode —
@@ -115,12 +144,19 @@ Everything lives in the app: click any key button and press a new key to
 rebind, pick which side button activates fly mode, and drag the speed
 slider.
 
+**Mouse sensitivity** adjusts mouse-driven orbit independently on Windows and
+macOS, from **0.05× to 3×**. For a high-DPI mouse, try **0.25×** or **0.50×**;
+**1×** retains the original feel. **Pan / zoom speed** controls keyboard motion
+separately, and scrolling to adjust speed leaves mouse sensitivity alone. Both
+settings are saved and restored; **Reset defaults** returns them to 1×. The
+mouse setting works with the existing Fusion add-in; no add-in update is needed.
+
 The **scroll wheel** during flight either adjusts speed (default) or zooms
 like regular Fusion — pick in the Scroll wheel dropdown. (Wheel zoom needs
 add-in v1.3.0+; re-run the installer if you're upgrading.) *Windows only for
 now — the macOS app always uses the wheel for speed.*
 
-The fly trigger can also be a **key combo** (e.g. Ctrl+Alt+L) instead of a
+The fly trigger can also be a **key combo** (e.g. Ctrl+Alt+F12) instead of a
 side button — pick *Key combo* in the Fly trigger dropdown and press your
 combo. This is the right choice if your mouse software (Logitech Options+,
 Razer Synapse, ...) remaps side buttons to keyboard shortcuts: those arrive
@@ -130,7 +166,7 @@ Settings persist per-platform to
 `%APPDATA%\SpaceMouseWASD\config.json` on Windows and
 `~/Library/Application Support/SpaceMouseWASD/config.json` on macOS.
 
-Camera *feel* (sensitivity, glide floatiness, axis inversion) lives at the
+Advanced camera *feel* (glide floatiness, axis inversion) lives at the
 top of `addin/SpaceMouseWASD/SpaceMouseWASD.py`:
 
 | Constant | What it does |
@@ -163,9 +199,10 @@ After editing, re-run `install_addin.bat` and restart the add-in
   grant to the exact signed app; rebuilding with `build_app.sh` ad-hoc-signs
   it, so if a rebuild's identity changes you may need to remove and re-add
   SpaceMouse WASD under Accessibility / Input Monitoring, then relaunch.
-- **Fusion window not detected** — the controller matches the foreground
-  window/app name against `Fusion`; if Autodesk renames it, update
-  `WINDOW_MATCH` in `controller/backend_win.py` (Windows) or the `Fusion`
+- **Fusion window not detected** — Windows matches the foreground process
+  against `Fusion360.exe`, independent of its install path and window title.
+  If Autodesk renames the executable, update `FUSION_EXES` in
+  `controller/backend_win.py` (Windows) or the `Fusion`
   match in `mac-controller/Sources/SpaceMouseWASD/Engine.swift` (macOS).
 
 ## Repo layout

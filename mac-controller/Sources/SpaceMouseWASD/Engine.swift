@@ -41,6 +41,7 @@ final class Engine {
     private var bound: Set<Int>
     private var _flyButton: Int
     private var speed: Double
+    private var mouseSensitivity: Double
     private var speedDirty = false
     private var fly = false
     private var down: [Int: Bool] = [:]
@@ -63,6 +64,7 @@ final class Engine {
         bound = Set(config.binds.values)
         _flyButton = config.flyButton
         speed = config.speed
+        mouseSensitivity = config.mouseSensitivity
     }
 
     private func now() -> Double { ProcessInfo.processInfo.systemUptime }
@@ -157,6 +159,14 @@ final class Engine {
 
     func setSpeed(_ v: Double) {
         lock.lock(); speed = min(max(v, Const.speedMin), Const.speedMax)
+        lock.unlock()
+    }
+
+    func setMouseSensitivity(_ v: Double) {
+        guard v.isFinite else { return }
+        lock.lock()
+        mouseSensitivity = min(max(v, Const.mouseSensitivityMin),
+                               Const.mouseSensitivityMax)
         lock.unlock()
     }
 
@@ -330,6 +340,7 @@ final class Engine {
             let b = binds
             let d = down
             let sp = speed
+            let sensitivity = mouseSensitivity
             lock.unlock()
 
             func held(_ action: String) -> Double {
@@ -342,7 +353,8 @@ final class Engine {
 
             let pkt: [String: Any] = [
                 "tx": tx, "ty": ty, "tz": tz,
-                "rx": dx * Const.sendHz, "ry": dy * Const.sendHz,  // px/sec
+                "rx": dx * Const.sendHz * sensitivity,  // scaled px/sec
+                "ry": dy * Const.sendHz * sensitivity,
                 "sp": sp, "boost": false,
             ]
             if let data = try? JSONSerialization.data(withJSONObject: pkt) {

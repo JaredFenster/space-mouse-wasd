@@ -6,6 +6,7 @@ implement input capture, cursor hiding, and foreground-app detection.
 """
 
 import json
+import math
 import socket
 import threading
 import time
@@ -13,6 +14,15 @@ import time
 UDP_PORT = 42737          # must match the add-in
 SEND_HZ = 90              # motion packet rate
 SPEED_MIN, SPEED_MAX = 0.15, 5.0
+MOUSE_SENS_MIN, MOUSE_SENS_MAX = 0.05, 3.0
+
+
+def mouse_sensitivity(value):
+    """Keep old/malformed configs at the original feel; clamp valid numbers."""
+    if (isinstance(value, bool) or not isinstance(value, (int, float)) or
+            not math.isfinite(value)):
+        return 1.0
+    return min(max(float(value), MOUSE_SENS_MIN), MOUSE_SENS_MAX)
 
 
 class BaseEngine:
@@ -24,6 +34,7 @@ class BaseEngine:
         self.combo_code = combo.get('code')
         self.combo_mods = list(combo.get('mods', []))
         self.speed = cfg['speed']
+        self.mouse_sensitivity = mouse_sensitivity(cfg.get('mouse_sensitivity'))
         self.speed_dirty = False              # set when wheel changes speed
         self.scroll_mode = cfg.get('scroll_mode', 'speed')   # or 'zoom'
         self._wheel = 0.0                     # zoom notches since last packet
@@ -158,9 +169,11 @@ class BaseEngine:
                 tz = ((1.0 if d.get(b['zoom_in']) else 0.0) -
                       (1.0 if d.get(b['zoom_out']) else 0.0))
                 sp = self.speed
+                sensitivity = self.mouse_sensitivity
 
             pkt = {'tx': tx, 'ty': ty, 'tz': tz,
-                   'rx': dx * SEND_HZ, 'ry': dy * SEND_HZ,   # px/sec rates
+                   'rx': dx * SEND_HZ * sensitivity,       # scaled px/sec
+                   'ry': dy * SEND_HZ * sensitivity,
                    'wz': wz,                                 # wheel zoom notches
                    'sp': sp, 'boost': False}
             try:

@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Shared constants that must match the Fusion add-in and the Python controller.
 enum Const {
@@ -7,6 +8,8 @@ enum Const {
     static let sendHz = 90.0             // motion packet rate
     static let speedMin = 0.15
     static let speedMax = 5.0
+    static let mouseSensitivityMin = 0.05
+    static let mouseSensitivityMax = 3.0
     static let appName = "SpaceMouse WASD"
     static let version = "1.1.0"
 }
@@ -45,6 +48,7 @@ struct Config {
     var binds: [String: Int]
     var flyButton: Int    // 1 = back side, 2 = forward side
     var speed: Double
+    var mouseSensitivity: Double = 1.0
 
     /// Any `binds_*` blocks for other operating systems, kept verbatim so
     /// saving on a Mac never clobbers a user's Windows bindings.
@@ -82,6 +86,13 @@ struct Config {
         if let sp = (root["speed"] as? NSNumber)?.doubleValue {
             cfg.speed = min(max(sp, Const.speedMin), Const.speedMax)
         }
+        if let sensitivity = root["mouse_sensitivity"] as? NSNumber,
+           CFGetTypeID(sensitivity) != CFBooleanGetTypeID(),
+           sensitivity.doubleValue.isFinite {
+            cfg.mouseSensitivity = min(max(sensitivity.doubleValue,
+                                           Const.mouseSensitivityMin),
+                                       Const.mouseSensitivityMax)
+        }
         cfg.otherBinds = root.filter {
             $0.key.hasPrefix("binds_") && $0.key != bindsKey
         }
@@ -93,6 +104,7 @@ struct Config {
         out[Config.bindsKey] = binds
         out["fly_button"] = flyButton
         out["speed"] = speed
+        out["mouse_sensitivity"] = mouseSensitivity
         guard let data = try? JSONSerialization.data(
             withJSONObject: out, options: [.prettyPrinted, .sortedKeys])
         else { return }
